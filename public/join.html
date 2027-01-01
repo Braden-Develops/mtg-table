@@ -16,6 +16,7 @@
       <symbol id="i-pen" viewBox="0 0 24 24"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
       <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 19L19 5M9 5h10v10"/></symbol>
       <symbol id="i-eraser" viewBox="0 0 24 24"><path d="M7 21h13M5.5 15.5l9-9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L12 19H8z"/><path d="M10 10l5 5"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 2h13v-4M9 8h6"/></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
       <symbol id="i-crown" viewBox="0 0 24 24"><path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 12H5z"/></symbol>
       <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
@@ -90,6 +91,7 @@
 
       <div class="actions">
         <button id="find-card-btn" class="icon-btn" title="Find a card on Scryfall"><svg class="ic"><use href="#i-search"/></svg></button>
+        <button id="rules-btn" class="icon-btn" title="Rules quick reference: search the Comprehensive Rules and glossary (R)"><svg class="ic"><use href="#i-book"/></svg></button>
         <button id="pass-btn" class="pass-btn" title="End your turn and pass to the next player (Space on your turn)">Pass turn</button>
         <span class="divider"></span>
         <button id="game-btn" class="ghost" title="Turn order, monarch, game mode, new game and log"><svg class="ic"><use href="#i-crown"/></svg><span class="lbl">Game</span></button>
@@ -106,6 +108,7 @@
               <input id="sticker-size" type="range" min="50" max="200" step="10" value="100">
               <output id="sticker-size-out">100%</output>
             </label>
+            <button id="bar-bottom-btn" class="menu-item check" title="Put this bar of tools and buttons at the bottom of the screen instead of the top. It moves there by itself when the browser is full screen (F11), unless you choose here.">Bar at the bottom</button>
             <button id="names-btn" class="menu-item check" title="Show or hide card names and labels on stickers">Names on</button>
             <button id="track-btn" class="menu-item check" title="Stickers on your own camera follow the card under them, and go away when the card leaves the table. Runs on this computer.">Stickers follow cards</button>
             <button id="auto-recog-btn" class="menu-item check" title="Cards are recognised by themselves: ones you hold up to the camera, and ones lying on your table. Off: nothing is read unless you click a card with the Identify tool. The two kinds can also be switched separately below.">Automatic card recognition</button>
@@ -249,6 +252,23 @@
     </div>
   </dialog>
 
+  <!-- Rules quick reference -->
+  <dialog id="rules-dialog" class="sticker-dialog rules-dialog">
+    <div class="dialog-head">
+      <h2>Rules</h2>
+      <div class="search-field">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <input id="rules-search" class="deck-search" type="search" placeholder="Search: trample, 702.19, state-based actions…" autocomplete="off">
+      </div>
+      <div id="rules-chips" class="rules-chips"></div>
+    </div>
+    <div id="rules-body" class="rules-body"></div>
+    <div class="dialog-foot">
+      <span id="rules-note" class="muted small"></span>
+      <button id="rules-done" class="primary">Done</button>
+    </div>
+  </dialog>
+
   <!-- Paste a deck list -->
   <dialog id="deck-dialog" class="sticker-dialog">
     <div class="dialog-head"><h2>Load your deck</h2></div>
@@ -297,6 +317,7 @@
   <script src="/static/adjust.js"></script>
   <script src="/static/zoom.js"></script>
   <script src="/static/marks.js"></script>
+  <script src="/static/rules.js"></script>
   <script src="/static/localmatch.js"></script>
   <script src="/static/identify.js"></script>
   <script src="/static/cardfind.js"></script>

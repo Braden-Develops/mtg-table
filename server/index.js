@@ -22,6 +22,7 @@ import { startCost } from './cost.js';
 import { count, handleMetrics, noteToken, startMetrics } from './metrics.js';
 import { clearDiscord, discordStatus, handleDiscord, registerCommands, removeHost, saveDiscord, startBoard } from './discord.js';
 import { loadSecrets } from './secrets.js';
+import { rulesPack } from './rules.js';
 import {
   clientIp, findInvite, handleHost, isHttps, overLimit, peek,
 } from './host.js';
@@ -385,6 +386,16 @@ async function handle(req, res) {
       available: files.every(Boolean), files, serverMs: await lookupMs(),
       refs: pack ? { hash: pack.hash, bytes: pack.buffer.length, cards: pack.cards } : null, waiting: indexStatus().waiting,
     });
+  }
+  // The Comprehensive Rules, for the quick reference: the whole lot at once, searched in the browser.
+  if (req.method === 'GET' && p === '/api/rules') {
+    if (!guest(url.searchParams.get('code'), 'rules', 20)) return;
+    const pack = await rulesPack();
+    if (!pack) return send(res, 503, { error: 'The rules could not be fetched just now. Try again in a minute.' });
+    const headers = { ...SECURITY_HEADERS, ETag: pack.etag, 'Cache-Control': 'private, max-age=3600' };
+    if (req.headers['if-none-match'] === pack.etag) { res.writeHead(304, headers); return res.end(); }
+    res.writeHead(200, { ...headers, 'Content-Type': 'application/json', 'Content-Encoding': 'gzip', 'Content-Length': pack.gzip.length });
+    return res.end(pack.gzip);
   }
   if (req.method === 'GET' && p === '/api/refs') {
     const invite = guest(url.searchParams.get('code'), 'model', 60);
