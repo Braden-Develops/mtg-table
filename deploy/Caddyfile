@@ -38,3 +38,6 @@
 	reverse_proxy 127.0.0.1:8080
 	log
 }
+
+# Other sites on this server keep their own settings here, so deploys of this app leave them alone.
+import /etc/caddy/sites/*.caddy
