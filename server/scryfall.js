@@ -143,6 +143,8 @@ function trimCard(card) {
     power: card.power ?? face.power ?? '',
     toughness: card.toughness ?? face.toughness ?? '',
     scryfallUrl: card.scryfall_uri || '',
+    // Keyword abilities and actions on the card ("Flying", "Scry"), for the rules quick reference.
+    keywords: card.keywords || [],
   };
 }
 

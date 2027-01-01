@@ -220,6 +220,22 @@ input[type="range"] { accent-color: var(--accent); }
 .pass-btn { min-width: 120px; border-radius: var(--r-pill); }
 .pass-btn:not(.primary) { color: var(--muted); }
 
+/* The bar at the bottom of the screen (View menu; by itself when the browser is full screen, where
+   the top edge belongs to the browser's own "exit full screen" strip). */
+body.bar-bottom .topbar { order: 2; top: auto; bottom: 0; border-bottom: 0; border-top: 1px solid var(--border-soft); }
+body.bar-bottom .menu-pop { top: auto; bottom: calc(100% + 8px); transform-origin: bottom right; max-height: calc(100vh - 90px); overflow-y: auto; }
+body.bar-bottom .subbar { top: auto; bottom: 72px; }
+body.bar-bottom .track-toast { bottom: 84px; }
+body.bar-bottom .read-toast { bottom: 136px; }
+@media (max-width: 760px) {
+  body.bar-bottom .subbar { bottom: 112px; }
+  body.bar-bottom .track-toast { bottom: 124px; }
+  body.bar-bottom .read-toast { bottom: 176px; }
+}
+@media (max-width: 900px) {
+  body.bar-bottom .game-panel { top: var(--sp-2); bottom: 120px; }
+}
+
 /* Segmented tool picker */
 .seg {
   justify-self: center;
@@ -1155,3 +1171,22 @@ body.dragging-card, body.dragging-card * { cursor: grabbing !important; }
 .read-toast img { width: 170px; border-radius: 9px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); flex: none; }
 .read-toast .read-side { display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 180px; }
 .read-toast .read-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- rules quick reference (rules.js) ---------- */
+.rules-dialog { width: min(760px, calc(100vw - 24px)); }
+.rules-dialog .dialog-head h2 { margin-bottom: var(--sp-3); }
+.rules-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: var(--sp-3); max-height: 64px; overflow-y: auto; }
+.rules-chips .chip { min-height: 26px; padding: 0 10px; border-radius: var(--r-pill); border: 1px solid var(--border); background: transparent; color: inherit; font-size: var(--fs-sm); }
+.rules-chips .chip:hover { background: var(--panel-2); }
+.rules-body { height: min(60vh, 560px); padding: var(--sp-2) var(--sp-6) var(--sp-4); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.rules-body p { margin: 0; }
+.rule { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px solid var(--border-soft); font-size: var(--fs-md); line-height: 1.5; }
+.rule.gloss { display: block; padding: var(--sp-3); margin-bottom: var(--sp-2); background: var(--panel-2); border: 0; border-radius: var(--r-md); }
+.rule.gloss b { display: block; margin-bottom: 2px; }
+.rule.head { font-weight: 650; }
+.rule .num { color: var(--muted); font-variant-numeric: tabular-nums; text-decoration: none; }
+.rule .num:hover, .rule a[data-rule]:hover { color: var(--accent); }
+.rule a[data-rule] { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+.rule .num[data-rule] { text-decoration: none; }
+.rule .ex { margin-top: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
+.rule mark { background: rgba(240, 194, 75, .28); color: inherit; border-radius: 3px; padding: 0 1px; }

@@ -134,3 +134,26 @@
     window.addEventListener('resize', relayout);
   });
 })();
+
+// ---------- the bar at the top or the bottom ----------
+// The player's choice (View menu) is kept; with no choice made, the bar goes to the bottom while
+// the browser is full screen, where the top edge brings up the browser's own strip over it.
+(() => {
+  const KEY = 'barPlace';
+  const full = window.matchMedia('(display-mode: fullscreen)');
+  const isFull = () => full.matches || (window.innerHeight >= window.screen.height - 1 && window.innerWidth >= window.screen.width - 1);
+  const choice = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const atBottom = () => { const c = choice(); return c ? c === 'bottom' : isFull(); };
+  function apply() {
+    const on = atBottom();
+    document.body.classList.toggle('bar-bottom', on);
+    document.getElementById('bar-bottom-btn')?.classList.toggle('on', on);
+  }
+  full.addEventListener?.('change', apply);
+  window.addEventListener('resize', apply);
+  document.getElementById('bar-bottom-btn')?.addEventListener('click', () => {
+    try { localStorage.setItem(KEY, atBottom() ? 'top' : 'bottom'); } catch { /* ignore */ }
+    apply();
+  });
+  apply();
+})();

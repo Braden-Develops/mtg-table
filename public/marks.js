@@ -1221,5 +1221,7 @@ window.Marks = (() => {
     openEditor({ mode: 'lookup' });
   }
 
-  return { init, attachTile, detachTile, update, showCard, showPreview, hidePreview, tileAt, dropCard, placeCard, removeSticker, openLookup, setLive };
+  // Every card that has a tag on the table right now (for the rules quick reference).
+  const taggedCards = () => Object.values(state?.stickers || {}).flatMap((s) => s.items.filter((it) => it.type === 'card'));
+  return { taggedCards, init, attachTile, detachTile, update, showCard, showPreview, hidePreview, tileAt, dropCard, placeCard, removeSticker, openLookup, setLive };
 })();
