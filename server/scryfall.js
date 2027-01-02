@@ -122,6 +122,23 @@ export async function namedCard(name) {
   return trimCard(body);
 }
 
+// Token cards whose name contains the words typed ("gob" finds Goblin 1/1, Goblin 2/1, ...).
+// The name search above doesn't list tokens, and a token's name alone doesn't say which one.
+export async function tokenSearch(q) {
+  const words = String(q || '').replace(/[^\w' -]/g, ' ').trim().slice(0, 40).split(/\s+/).filter(Boolean);
+  if (!words.length || words.join('').length < 2) return [];
+  const query = `layout:token ${words.map((w) => `name:${w}`).join(' ')}`;
+  const { status, body } = await scryfallGet(`/cards/search?q=${encodeURIComponent(query)}&unique=cards&order=name&include_extras=true`);
+  return status === 200 ? (body.data || []).slice(0, 30).map(trimCard) : [];
+}
+
+// One card by its Scryfall id, trimmed; null if there is none.
+export async function cardById(id) {
+  if (!/^[0-9a-f-]{36}$/.test(String(id))) return null;
+  const { status, body } = await scryfallGet(`/cards/${id}`);
+  return status === 200 ? trimCard(body) : null;
+}
+
 function trimCard(card) {
   // Double-faced cards keep images and P/T on each face; use the front face.
   const face = card.card_faces?.[0] || {};
@@ -145,6 +162,8 @@ function trimCard(card) {
     scryfallUrl: card.scryfall_uri || '',
     // Keyword abilities and actions on the card ("Flying", "Scry"), for the rules quick reference.
     keywords: card.keywords || [],
+    // The colours of mana the card can make (W U B R G C), for the playing board's mana summary.
+    produces: card.produced_mana || [],
   };
 }
 

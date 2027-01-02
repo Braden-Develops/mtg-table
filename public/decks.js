@@ -11,6 +11,8 @@ window.Decks = (() => {
   let viewing = null; // player whose deck is shown
   const cache = new Map(); // player -> { updated, deck }
   let loadingFor = null;
+  const CUSTOM = '*custom*'; // the tab that lists this server's custom cards (not a player)
+  let custom = null; // [{ id, name, cards }]
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,6 +31,7 @@ window.Decks = (() => {
       const panel = $('deck-panel');
       panel.hidden = !panel.hidden;
       if (!panel.hidden) {
+        loadCustom();
         $('game-panel').hidden = true;
         if (!viewing) viewing = me;
         render();
@@ -88,6 +91,31 @@ window.Decks = (() => {
     }
   }
 
+  // Custom cards on this server (tokens first): any of them can be dragged onto a video.
+  async function loadCustom() {
+    try {
+      const res = await fetch(`/api/custom?code=${encodeURIComponent(code)}`);
+      if (res.ok) custom = (await res.json()).sets;
+    } catch { /* the tab just stays away */ }
+    render();
+  }
+
+  function renderCustom(body) {
+    const words = $('deck-search').value.toLowerCase().split(/\s+/).filter(Boolean);
+    const all = (custom || []).flatMap((s) => s.cards);
+    const shown = all.filter((c) => words.every((w) => `${c.name} ${c.typeLine}`.toLowerCase().includes(w)));
+    const row = (c) => `<li class="deck-row" data-i="${all.indexOf(c)}" data-large="${esc(c.imageLarge)}">
+        <span class="drag-handle" title="Drag onto a video to place it as a sticker">⠿</span>
+        <span class="cname">${esc(c.name)}${c.power !== '' ? ` <span class="muted">${esc(c.power)}/${esc(c.toughness)}</span>` : ''}</span>
+        <span class="cost">${manaHtml(c.manaCost)}</span>
+      </li>`;
+    const part = (title, cards) => (cards.length ? `<h3>${title} <span class="muted">${cards.length}</span></h3><ul class="deck-list">${cards.map(row).join('')}</ul>` : '');
+    body.innerHTML = `<p class="muted small">Cards made for this table. Drag one (or its ⠿ handle on touch screens) onto a battlefield of the playing board to put the card there, or onto a video to place it as a sticker.</p>
+      ${part('Tokens', shown.filter((c) => c.token))}${(custom || []).map((s) => part(esc(s.name), shown.filter((c) => !c.token && c.set === s.id))).join('')}
+      ${shown.length ? '' : '<p class="muted">No cards match your search.</p>'}`;
+    body._deck = { cards: all };
+  }
+
   async function fetchDeck(player) {
     const summary = state?.players?.[player]?.deck;
     if (!summary) return null;
@@ -109,14 +137,15 @@ window.Decks = (() => {
     return (state?.order || []).map((name) => {
       const d = state.players[name]?.deck;
       return `<button data-player="${esc(name)}" class="${name === viewing ? 'on' : ''}">${esc(name)}${name === me ? ' (you)' : ''}<span class="muted"> ${d ? d.count : '—'}</span></button>`;
-    }).join('');
+    }).join('') + (custom?.length ? `<button data-player="${CUSTOM}" class="${viewing === CUSTOM ? 'on' : ''}">Custom cards</button>` : '');
   }
 
   async function render() {
     if ($('deck-panel').hidden || !state) return;
-    if (!viewing || !state.players[viewing]) viewing = me;
+    if (!viewing || (!state.players[viewing] && viewing !== CUSTOM)) viewing = me;
     $('deck-tabs').innerHTML = tabsHtml();
     const body = $('deck-body');
+    if (viewing === CUSTOM) return renderCustom(body);
     const mineView = viewing === me;
     const summary = state.players[viewing]?.deck;
     const ownerButtons = mineView ? `<div class="deck-actions">
@@ -224,7 +253,8 @@ window.Decks = (() => {
       if (!d.started) return;
       suppressClick = true;
       setTimeout(() => { suppressClick = false; }, 0);
-      if (!cancelled) window.Marks.dropCard(e.clientX, e.clientY, d.card);
+      // Onto the playing board it becomes a card there; onto a video, a sticker.
+      if (!cancelled && !window.Board?.dropListCard?.(e.clientX, e.clientY, d.card)) window.Marks.dropCard(e.clientX, e.clientY, d.card);
     };
     document.addEventListener('pointerup', (e) => end(e, false));
     document.addEventListener('pointercancel', (e) => end(e, true));

@@ -14,7 +14,7 @@ import { AccessToken } from 'livekit-server-sdk';
 import {
   applyAction, joinGame, pruneDrawings, rebroadcast, roomsWithDrawings, setDeck, subscribe,
 } from './game.js';
-import { autocomplete, namedCard } from './scryfall.js';
+import { autocomplete, namedCard, tokenSearch } from './scryfall.js';
 import { allDeckCards, getDeck, loadDeck, removeDeck, roomDecks } from './decks.js';
 import { identify, indexCards, indexStatus, labelCapture, lookupMs, modelsAvailable, refPack, warmUp } from './recognize.js';
 import { handleAccessLog, startAccessLog } from './accesslog.js';
@@ -23,6 +23,8 @@ import { count, handleMetrics, noteToken, startMetrics } from './metrics.js';
 import { clearDiscord, discordStatus, handleDiscord, registerCommands, removeHost, saveDiscord, startBoard } from './discord.js';
 import { loadSecrets } from './secrets.js';
 import { rulesPack } from './rules.js';
+import { curatedDecks, customSets, handleCustom } from './custom.js';
+import { boardAction, boardFind, loadBoard, subscribeBoard } from './board.js';
 import {
   clientIp, findInvite, handleHost, isHttps, overLimit, peek,
 } from './host.js';
@@ -254,6 +256,7 @@ async function handle(req, res) {
   };
   const BAD_LINK = 'This invite link is not valid. Ask the host for a new one.';
 
+  if (handleCustom(req, res, p, SECURITY_HEADERS)) return;
   if (handleMetrics(config, req, res, p, ip, send)) return;
   if (handleAccessLog(config, req, res, p, url, ip, send)) return;
   if (await handleDiscord(config, req, res, p, { send, readBody })) return;
@@ -322,6 +325,59 @@ async function handle(req, res) {
     if (!invite) return;
     const error = applyAction(invite.room, invite.name, body.action || {});
     return error ? send(res, 400, { error }) : send(res, 204, '');
+  }
+
+  // Custom cards and curated decks on this server (put there by the host; nothing is uploaded).
+  if (req.method === 'GET' && p === '/api/custom') {
+    if (!guest(url.searchParams.get('code'), 'custom', 60)) return;
+    return send(res, 200, { sets: customSets(), decks: curatedDecks() });
+  }
+
+  // The playing board. Each player gets their own stream: it leaves out what they may not see.
+  if (req.method === 'GET' && p === '/api/board/stream') {
+    const invite = guest(url.searchParams.get('code'), 'stream', 30);
+    if (!invite) return;
+    return subscribeBoard(invite.room, invite.name, res);
+  }
+  if (req.method === 'POST' && p === '/api/board/action') {
+    let body;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch {
+      return send(res, 400, { error: 'Bad request' });
+    }
+    const invite = guest(body.code, 'board', 900);
+    if (!invite) return;
+    const action = body.action || {};
+    if (action.type === 'load') {
+      try {
+        const result = await loadBoard(invite.room, invite.name, String(action.deck || ''));
+        return send(res, result.error ? 400 : 200, result);
+      } catch (err) {
+        console.error('Board deck error', err);
+        return send(res, 502, { error: 'Could not look up that deck just now. Try again in a moment.' });
+      }
+    }
+    if (action.type === 'token' && (typeof action.find === 'string' || typeof action.findId === 'string')) {
+      try {
+        const error = await boardFind(invite.room, invite.name, action);
+        return error ? send(res, 400, { error }) : send(res, 204, '');
+      } catch {
+        return send(res, 502, { error: 'Could not reach Scryfall just now.' });
+      }
+    }
+    const error = boardAction(invite.room, invite.name, action);
+    return error ? send(res, 400, { error }) : send(res, 204, '');
+  }
+
+  // Token cards by name, for the playing board's token picker.
+  if (req.method === 'GET' && p === '/api/scryfall/tokens') {
+    if (!guest(url.searchParams.get('code'), 'scryfall', 120)) return;
+    try {
+      return send(res, 200, { cards: await tokenSearch(url.searchParams.get('q')) });
+    } catch {
+      return send(res, 502, { error: 'Could not reach Scryfall' });
+    }
   }
 
   // Scryfall card search (proxied so we can cache and rate-limit). Invite required.

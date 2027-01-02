@@ -113,7 +113,7 @@ window.Rules = (() => {
   }
 
   function chips() {
-    const onTable = [...new Set((window.Marks?.taggedCards?.() || []).flatMap((c) => c.keywords || []))].sort();
+    const onTable = [...new Set([...(window.Marks?.taggedCards?.() || []), ...(window.Board?.cards?.() || [])].flatMap((c) => c.keywords || []))].sort();
     const chip = (k) => `<button type="button" class="chip" data-q="${esc(k)}">${esc(k)}</button>`;
     $('rules-chips').innerHTML = (onTable.length ? `<span class="muted small">On the table:</span>${onTable.map(chip).join('')}` : `<span class="muted small">Common:</span>${COMMON.map(chip).join('')}`);
   }
