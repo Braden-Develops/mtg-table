@@ -24,6 +24,7 @@ window.Game = (() => {
     window.Tracker.init({ code, me, act });
     window.AutoRead?.init({ code, me, act });
     window.Decks.init({ code, me, act });
+    window.Board?.init({ code, me, act });
     connect();
     wirePanel();
   }
@@ -63,9 +64,10 @@ window.Game = (() => {
   }
 
   // ---------- tiles ----------
-  function attachTile(tile, name) {
+  // marks: false for a player's corner of the playing board, which shows their life but has no video.
+  function attachTile(tile, name, { marks = true } = {}) {
     tileNames.set(tile, name);
-    window.Marks.attachTile(tile, name);
+    if (marks) window.Marks.attachTile(tile, name);
     if (!tile.querySelector('.game-hud')) {
       const hud = document.createElement('div');
       hud.className = 'game-hud';
@@ -176,7 +178,7 @@ window.Game = (() => {
   function onHudClick(e) {
     const btn = e.target.closest('button');
     if (!btn) return;
-    const tile = e.currentTarget.closest('.tile');
+    const tile = e.currentTarget.parentElement;
     const name = tileNames.get(tile);
     if (btn.dataset.pop) {
       const kind = btn.dataset.pop;
@@ -301,6 +303,7 @@ window.Game = (() => {
   function renderAll() {
     if (state) window.Marks.update(state);
     if (state) window.Decks.update(state);
+    if (state) window.Board?.update(state);
     for (const tile of tileNames.keys()) {
       if (!tile.isConnected) tileNames.delete(tile);
       else renderTile(tile);

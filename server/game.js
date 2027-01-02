@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from '../scripts/lib.js';
+import { CUSTOM_IMAGE } from './custom.js';
 
 const GAMES_FILE = path.join(DATA_DIR, 'games.json');
 const LOG_LIMIT = 60;
@@ -65,6 +66,9 @@ function getGame(room) {
   }
   const game = games[room];
   game.mode ??= 'commander';
+  // How this table plays: 'webcam' (everyone shares a camera on real cards) or 'board' (cards on
+  // screen, see board.js). One or the other for the whole table; life, turns, decks and log are shared.
+  game.surface ??= 'webcam';
   for (const p of Object.values(game.players)) {
     p.commanders ??= [];
     p.casts ??= {};
@@ -102,7 +106,8 @@ export function cleanItem(item) {
     case 'card': {
       const image = str(item.image, 300);
       const imageLarge = str(item.imageLarge, 300);
-      const okUrl = (u) => !u || u.startsWith('https://cards.scryfall.io/');
+      // Scryfall's pictures, or this server's own custom cards (see custom.js).
+      const okUrl = (u) => !u || u.startsWith('https://cards.scryfall.io/') || CUSTOM_IMAGE.test(u);
       if (!okUrl(image) || !okUrl(imageLarge)) return null;
       const pt = (v) => (PT_TEXT.test(str(v, 6)) ? str(v, 6) : '');
       return {
@@ -142,6 +147,32 @@ const itemName = (item) => (item.type === 'card' ? item.name
   : item.type === 'pt' ? (item.label || `${item.mode === 'mod' ? 'modifier' : 'P/T'} ${item.power}/${item.toughness}`)
     : item.type === 'counter' ? `${item.label} counter` : `"${item.text}"`);
 
+// How the log names where a mark is.
+const place = (tile) => (String(tile).startsWith('board:') ? `${String(tile).slice(6)}'s side of the board` : `${tile}'s table`);
+
+// The playing board tells us what happened to cards that stickers are stuck to: `gone` cards take
+// their stickers with them, `moved` ones (card id -> the side of the board they are on now) carry
+// theirs along, and `wipe` clears one side of the board. The caller broadcasts (see say()).
+export function boardMarks(room, { gone = [], moved = {}, wipe = null } = {}) {
+  const game = getGame(room);
+  for (const [id, s] of Object.entries(game.stickers)) {
+    if (wipe && s.tile === wipe) delete game.stickers[id];
+    else if (s.card && gone.includes(s.card)) delete game.stickers[id];
+    else if (s.card && moved[s.card]) s.tile = moved[s.card];
+  }
+  if (wipe) game.drawings = game.drawings.filter((d) => d.tile !== wipe);
+}
+
+// A creature that comes onto the playing board gets its printed power and toughness as a sticker
+// stuck to it, ready to be changed like any other sticker. The caller broadcasts (see say()).
+export function cardSticker(room, by, tile, card, item) {
+  const game = getGame(room);
+  const clean = cleanItem(item);
+  if (!clean || Object.keys(game.stickers).length >= MAX_STICKERS) return;
+  const id = newId();
+  game.stickers[id] = { id, tile, x: 0.5, y: 0.5, items: [clean], by, card };
+}
+
 export function pruneDrawings(room) {
   const game = getGame(room);
   const now = Date.now();
@@ -175,6 +206,12 @@ export function setDeck(room, name, summary, commanders) {
 }
 
 export function rebroadcast(room) {
+  broadcast(room);
+}
+
+// A line in the table's log from another part of the server (the playing board).
+export function say(room, by, text) {
+  log(getGame(room), by, text);
   broadcast(room);
 }
 
@@ -226,7 +263,8 @@ export function subscribe(room, res) {
 export function applyAction(room, by, action) {
   const game = getGame(room);
   const target = action.target;
-  const player = target ? game.players[target] : null;
+  // Marks go on a player's video ("Ann") or on their side of the playing board ("board:Ann").
+  const player = target ? game.players[String(target).replace(/^board:/, '')] : null;
   if (target && !player) return 'Unknown player';
 
   switch (action.type) {
@@ -264,6 +302,13 @@ export function applyAction(room, by, action) {
       if (!delta || !player || !COUNTERS.includes(action.counter)) return 'Bad action';
       player.counters[action.counter] = clampInt((player.counters[action.counter] || 0) + delta, 0, 999);
       log(game, by, `${target} ${action.counter} ${signed(delta)} (now ${player.counters[action.counter]})`);
+      break;
+    }
+    case 'surface': {
+      const next = action.value === 'board' ? 'board' : 'webcam';
+      if (game.surface === next) return null;
+      game.surface = next;
+      log(game, by, next === 'board' ? `${by} switched the table to the playing board` : `${by} switched the table to webcams`);
       break;
     }
     case 'passTurn': {
@@ -322,6 +367,10 @@ export function applyAction(room, by, action) {
       game.stickers[id] = { id, tile: target, x: unit(action.x), y: unit(action.y), items, by };
       // unsure: the app's guess at a card it saw on the table, shown as a question until confirmed.
       if (action.unsure) game.stickers[id].unsure = true;
+      // A card that exists only on screen (a custom token) has nothing under it to follow.
+      if (action.fixed) game.stickers[id].fixed = true;
+      // On the playing board a sticker can be stuck to a card: it goes where the card goes.
+      if (String(target).startsWith('board:') && /^[\w-]{6,12}$/.test(action.card || '')) game.stickers[id].card = action.card;
       // A card put back on the table has left whichever pile it was in (the newest copy of it).
       for (const it of items) {
         if (it.type !== 'card') continue;
@@ -330,7 +379,7 @@ export function applyAction(room, by, action) {
           if (i >= 0) { pile.splice(i, 1); break; }
         }
       }
-      if (!action.unsure) log(game, by, `Put ${items.map(itemName).join(' + ')} on ${target}'s table`);
+      if (!action.unsure) log(game, by, `Put ${items.map(itemName).join(' + ')} on ${place(target)}`);
       break;
     }
     case 'stickerMove': {
@@ -375,7 +424,7 @@ export function applyAction(room, by, action) {
       if (!s || !item) return 'Bad action';
       if (s.items.length >= MAX_ITEMS) return 'That stack is full';
       s.items.push(item);
-      log(game, by, `Added ${itemName(item)} to a stack on ${s.tile}'s table`);
+      log(game, by, `Added ${itemName(item)} to a stack on ${place(s.tile)}`);
       break;
     }
     case 'stickerItemUpdate': {
@@ -392,14 +441,14 @@ export function applyAction(room, by, action) {
       if (!s || !s.items[i]) return 'Bad action';
       const [removed] = s.items.splice(i, 1);
       if (s.items.length === 0) delete game.stickers[action.id];
-      log(game, by, `Removed ${itemName(removed)} from ${s.tile}'s table`);
+      log(game, by, `Removed ${itemName(removed)} from ${place(s.tile)}`);
       break;
     }
     case 'stickerRemove': {
       const s = game.stickers[action.id];
       if (!s) return null;
       delete game.stickers[action.id];
-      log(game, by, `Removed ${s.items.map(itemName).join(' + ')} from ${s.tile}'s table`);
+      log(game, by, `Removed ${s.items.map(itemName).join(' + ')} from ${place(s.tile)}`);
       break;
     }
     // ----- zones -----
@@ -439,7 +488,7 @@ export function applyAction(room, by, action) {
       for (const [id, s] of Object.entries(game.stickers)) {
         if (!target || s.tile === target) delete game.stickers[id];
       }
-      log(game, by, target ? `Cleared stickers on ${target}'s table` : 'Cleared all stickers');
+      log(game, by, target ? `Cleared stickers on ${place(target)}` : 'Cleared all stickers');
       break;
     }
 
@@ -478,7 +527,7 @@ export function applyAction(room, by, action) {
         if (action.mine) return d.by !== by;
         return target ? d.tile !== target : false;
       });
-      if (!action.mine) log(game, by, target ? `Cleared drawings on ${target}'s table` : 'Cleared all drawings');
+      if (!action.mine) log(game, by, target ? `Cleared drawings on ${place(target)}` : 'Cleared all drawings');
       break;
     }
 

@@ -236,8 +236,8 @@ window.Marks = (() => {
     const banner = $('place-banner');
     banner.hidden = !(tool === 'sticker');
     $('place-text').textContent = pendingItems
-      ? `Click where ${pendingItems[0].name || 'it'} is on any player's video.`
-      : 'Click a spot on any player\'s video to put a sticker there.';
+      ? (document.body.classList.contains('board-on') ? `Click where ${pendingItems[0].name || 'it'} goes on the board.` : `Click where ${pendingItems[0].name || 'it'} is on any player's video.`)
+      : document.body.classList.contains('board-on') ? 'Click a card or a spot on the board to put a sticker there.' : 'Click a spot on any player\'s video to put a sticker there.';
   }
 
   // ---------- tiles ----------
@@ -430,13 +430,19 @@ window.Marks = (() => {
   }
 
   function placeSticker(tileName, [x, y]) {
-    if (pendingItems) {
-      act({ type: 'stickerAdd', id: newId(), target: tileName, x, y, items: pendingItems });
+    // A card found with the card search, put on the playing board: it becomes a card there.
+    if (pendingItems?.length === 1 && pendingItems[0].type === 'card' && window.Board?.placeFound?.(tileName, x, y, pendingItems[0])) {
       pendingItems = null;
       setTool('select');
       return;
     }
-    openEditor({ mode: 'new', tile: tileName, x, y });
+    if (pendingItems) {
+      act({ type: 'stickerAdd', id: newId(), target: tileName, x, y, items: pendingItems, card: window.Board?.cardAt?.(tileName, x, y) });
+      pendingItems = null;
+      setTool('select');
+      return;
+    }
+    openEditor({ mode: 'new', tile: tileName, x, y, onCard: window.Board?.cardAt?.(tileName, x, y) });
   }
 
   // ---------- zones ----------
@@ -685,6 +691,13 @@ window.Marks = (() => {
   const live = new Map(); // sticker id -> { x, y, flags (1 following a card, 2 card lost), at }
 
   function positionSticker(el, s) {
+    // A sticker stuck to a card on the playing board sits on that card, wherever it is.
+    const onCard = s?.card ? window.Board?.anchor?.(s.card) : null;
+    if (onCard && !el.classList.contains('dragging')) {
+      el.style.left = `${onCard.x * 100}%`;
+      el.style.top = `${onCard.y * 100}%`;
+      return;
+    }
     const l = live.get(el.dataset.id);
     const fresh = l && Date.now() - l.at < LIVE_TTL;
     if (!el.classList.contains('dragging') && (fresh || s)) {
@@ -903,7 +916,11 @@ window.Marks = (() => {
 
     const items = s ? s.items : [];
     const tileName = s ? s.tile : editor.tile;
-    $('sticker-title').textContent = s ? `Sticker on ${tileName}'s table` : `New sticker on ${tileName}'s table`;
+    // "board:Ann" is Ann's side of the playing board; a sticker there may be stuck to a card.
+    const onBoard = String(tileName).startsWith('board:');
+    const stuck = onBoard && (s?.card || editor.onCard) ? window.Board?.cardName?.(s?.card || editor.onCard) : null;
+    const where = stuck ? stuck : onBoard ? `${tileName.slice(6)}'s side of the board` : `${tileName}'s table`;
+    $('sticker-title').textContent = s ? `Sticker on ${where}` : `New sticker on ${where}`;
     const total = totalPT(items);
     const pct = Math.round((s?.scale || 1) * 100);
     body.innerHTML = `
@@ -984,7 +1001,7 @@ window.Marks = (() => {
       act({ type: 'stickerItemAdd', id: s.id, item });
     } else if (editor.mode === 'new') {
       const id = newId();
-      act({ type: 'stickerAdd', id, target: editor.tile, x: editor.x, y: editor.y, items: [item] });
+      act({ type: 'stickerAdd', id, target: editor.tile, x: editor.x, y: editor.y, items: [item], card: editor.onCard });
       editor = { mode: 'edit', id, results: [], card: null, awaiting: Date.now() };
       renderEditor();
     }
@@ -1183,7 +1200,7 @@ window.Marks = (() => {
   // Which player's video is under this screen point (for drag and drop)?
   function tileAt(cx, cy) {
     const el = document.elementFromPoint(cx, cy);
-    const tile = el?.closest?.('.tile');
+    const tile = el?.closest?.('.tile, .bd-field');
     return tile && tiles.has(tile) ? tile : null;
   }
 
@@ -1196,7 +1213,7 @@ window.Marks = (() => {
     if (!r.width) r = tile.getBoundingClientRect(); // marks hidden on this screen
     const x = Math.min(1, Math.max(0, (cx - r.left) / r.width));
     const y = Math.min(1, Math.max(0, (cy - r.top) / r.height));
-    act({ type: 'stickerAdd', id: newId(), target: e.name, x, y, items: [card] });
+    act({ type: 'stickerAdd', id: newId(), target: e.name, x, y, items: [card], fixed: card.custom ? true : undefined, card: window.Board?.cardAt?.(e.name, x, y) });
     return true;
   }
 
@@ -1222,6 +1239,18 @@ window.Marks = (() => {
   }
 
   // Every card that has a tag on the table right now (for the rules quick reference).
+  // Open the sticker on a card of the playing board, or start one (from the card's right-click menu).
+  function editCardSticker(tileName, cardId) {
+    const s = Object.values(state?.stickers || {}).find((x) => x.card === cardId);
+    if (s) openEditor({ mode: 'edit', id: s.id });
+    else openEditor({ mode: 'new', tile: tileName, x: 0.5, y: 0.5, onCard: cardId });
+  }
+
+  // Draw everything again where it is now (the playing board calls this when its cards have moved).
+  function refresh() {
+    for (const tile of tiles.keys()) if (tile.isConnected) renderStickers(tile);
+  }
+
   const taggedCards = () => Object.values(state?.stickers || {}).flatMap((s) => s.items.filter((it) => it.type === 'card'));
-  return { taggedCards, init, attachTile, detachTile, update, showCard, showPreview, hidePreview, tileAt, dropCard, placeCard, removeSticker, openLookup, setLive };
+  return { editCardSticker, refresh, taggedCards, init, attachTile, detachTile, update, showCard, showPreview, hidePreview, tileAt, dropCard, placeCard, removeSticker, openLookup, setLive };
 })();
